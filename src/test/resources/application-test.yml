@@ -1,0 +1,15 @@
+talentmatch:
+  jwt:
+    secret: 0123456789abcdef0123456789abcdef
+  resume:
+    async: false
+    storage-dir: ${java.io.tmpdir}/talentmatch-test-resumes
+  ingestion:
+    sample-on-startup: true
+    async: false
+    scheduled: false
+    retry-attempts: 1
+    retry-initial-delay: 1ms
+  rate-limit:
+    auth-per-minute: 10000
+    api-per-minute: 10000

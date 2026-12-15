@@ -1,0 +1,126 @@
+spring:
+  application:
+    name: talent-match
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/talentmatch}
+    username: ${DB_USERNAME:talentmatch}
+    password: ${DB_PASSWORD:talentmatch}
+    hikari:
+      maximum-pool-size: 10
+      pool-name: talentmatch
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+      hibernate.jdbc.batch_size: 30
+      hibernate.order_inserts: true
+      hibernate.order_updates: true
+      hibernate.default_batch_fetch_size: 25
+  flyway:
+    enabled: true
+    clean-disabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  cache:
+    type: redis
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: TalentMatch
+    description: Resume-based job discovery and explainable recommendations
+    version: 1.0.0
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    com.talentmatch: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{36} - %msg%n"
+
+talentmatch:
+  jwt:
+    secret: ${JWT_SECRET:}
+    access-ttl: 15m
+    refresh-ttl: 7d
+  resume:
+    storage-dir: ${RESUME_STORAGE_DIR:./data/resumes}
+    max-bytes: 5242880
+    max-pdf-pages: 20
+    max-docx-paragraphs: 4000
+    async: true
+  ingestion:
+    scheduled: ${INGESTION_SCHEDULED:false}
+    cron: ${INGESTION_CRON:0 0 */6 * * *}
+    sample-on-startup: true
+    async: true
+    retry-attempts: 3
+    retry-initial-delay: 200ms
+  recommendation:
+    result-limit: 50
+    cache-ttl: 15m
+    weights:
+      required-skills: 0.25
+      preferred-skills: 0.15
+      title: 0.20
+      experience: 0.15
+      location: 0.15
+      preferences: 0.10
+  rate-limit:
+    auth-per-minute: 10
+    api-per-minute: 120
+  providers:
+    sample:
+      enabled: true
+    greenhouse:
+      boards: ${GREENHOUSE_BOARDS:}
+    lever:
+      companies: ${LEVER_COMPANIES:}
+    adzuna:
+      app-id: ${ADZUNA_APP_ID:}
+      app-key: ${ADZUNA_APP_KEY:}
+      country: ${ADZUNA_COUNTRY:us}
+      what: software engineer
+      where: ""
+  admin:
+    email: ${TALENTMATCH_ADMIN_EMAIL:}
+    password: ${TALENTMATCH_ADMIN_PASSWORD:}
