@@ -70,17 +70,12 @@ function waitForGatewayTrace() {
 
     const startTimeMin = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const startTimeMax = new Date(Date.now() + 1000).toISOString();
-    const response = http.post(
-      `${jaegerUrl}/api/v3/traces`,
-      JSON.stringify({
-        query: {
-          serviceName: 'api-gateway',
-          startTimeMin,
-          startTimeMax,
-          pagination: { pageSize: 20 },
-        },
-      }),
-      { headers: { 'Content-Type': 'application/json' }, timeout: '5s' },
+    const response = http.get(
+      `${jaegerUrl}/api/v3/traces?query.serviceName=api-gateway`
+        + `&query.startTimeMin=${encodeURIComponent(startTimeMin)}`
+        + `&query.startTimeMax=${encodeURIComponent(startTimeMax)}`
+        + '&query.searchDepth=20',
+      { timeout: '5s' },
     );
     traceStatus = response.status;
     traceError = '';
