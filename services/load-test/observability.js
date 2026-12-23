@@ -85,10 +85,7 @@ function waitForGatewayTrace() {
     traceStatus = response.status;
     traceError = '';
     if (traceStatus >= 400) {
-      const errorBody = response.json();
-      traceError = (errorBody && errorBody.error && errorBody.error.message)
-        || (errorBody && errorBody.message)
-        || `HTTP ${traceStatus}`;
+      traceError = response.body.slice(0, 200);
     }
     sharedTraceCount = 0;
     traceServiceNames = [];
