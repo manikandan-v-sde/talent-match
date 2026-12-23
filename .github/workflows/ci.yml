@@ -54,6 +54,8 @@ jobs:
       - name: Verify gateway lifecycle
         shell: pwsh
         run: ./services/scripts/Test-GatewayLifecycle.ps1
+      - name: Prepare load-test artifact directory
+        run: mkdir -p artifacts/load-test && chmod 777 artifacts/load-test
       - name: Verify gateway rate limiting
         run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml --profile load-test run --rm k6 run --summary-export=/results/rate-limit.json /scripts/rate-limit.js
       - name: Run gateway load profile
