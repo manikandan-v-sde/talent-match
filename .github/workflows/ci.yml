@@ -35,13 +35,23 @@ jobs:
       - name: Generate ephemeral Compose credentials
         shell: bash
         run: |
+          JWT_SECRET=$(openssl rand -hex 32)
+          SERVICE_TOKEN=$(openssl rand -hex 32)
+          DB_PASSWORD=$(openssl rand -hex 24)
+          REDIS_PASSWORD=$(openssl rand -hex 24)
+          GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$JWT_SECRET"
+          echo "::add-mask::$SERVICE_TOKEN"
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$REDIS_PASSWORD"
+          echo "::add-mask::$GRAFANA_ADMIN_PASSWORD"
           echo "DB_USERNAME=talentmatch" >> "$GITHUB_ENV"
-          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "SERVICE_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
-          echo "DB_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "REDIS_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+          echo "SERVICE_TOKEN=$SERVICE_TOKEN" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=$DB_PASSWORD" >> "$GITHUB_ENV"
+          echo "REDIS_PASSWORD=$REDIS_PASSWORD" >> "$GITHUB_ENV"
           echo "GRAFANA_ADMIN_USER=ci-admin" >> "$GITHUB_ENV"
-          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD" >> "$GITHUB_ENV"
           echo "TRACING_SAMPLING_PROBABILITY=1" >> "$GITHUB_ENV"
       - name: Test microservices
         run: mvn -B -f services/pom.xml test

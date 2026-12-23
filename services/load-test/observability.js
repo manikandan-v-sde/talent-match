@@ -68,19 +68,44 @@ function traceHasGatewayAndAuthSpans(response) {
 
 function waitForGatewayTrace() {
   const deadline = Date.now() + 30000;
+  let serviceStatus = 0;
+  let serviceNames = [];
+  let traceStatus = 0;
+  let traceCount = 0;
+  let traceServiceNames = [];
 
   while (Date.now() < deadline) {
+    const servicesResponse = http.get(`${jaegerUrl}/api/services`, { timeout: '5s' });
+    serviceStatus = servicesResponse.status;
+    if (serviceStatus === 200) {
+      const services = servicesResponse.json('data');
+      serviceNames = Array.isArray(services) ? services : [];
+    }
+
     const response = http.get(
       `${jaegerUrl}/api/traces?service=api-gateway&lookback=1h&limit=20`,
       { timeout: '5s' },
     );
+    traceStatus = response.status;
+    traceServiceNames = [];
+    if (traceStatus === 200) {
+      const traces = response.json('data');
+      traceCount = Array.isArray(traces) ? traces.length : 0;
+      if (Array.isArray(traces)) {
+        traceServiceNames = traces.flatMap((trace) => Object.values(trace.processes || {})
+          .map((process) => process.serviceName));
+      }
+    }
     if (traceHasGatewayAndAuthSpans(response)) {
       return true;
     }
     sleep(2);
   }
 
-  throw new Error('Jaeger did not show a trace containing both api-gateway and auth-service spans.');
+  throw new Error(
+    `Jaeger trace missing: servicesStatus=${serviceStatus}, services=${serviceNames.join(',')}, `
+    + `traceStatus=${traceStatus}, traces=${traceCount}, spans=${traceServiceNames.join(',')}.`,
+  );
 }
 
 export function setup() {
