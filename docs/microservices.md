@@ -42,7 +42,7 @@ Verification completed for this migration slice:
 - The repeatable gateway smoke script lives at `services/scripts/Test-GatewayLifecycle.ps1`. Its workflow was exercised against the live Compose stack: 8 initial recommendations, 7 after dismissal, duplicate save `409`, and cross-user recommendation `404`.
 - A temporary DOCX resume uploaded through the gateway reached `COMPLETED`. Parsed skills (`Java`, `Spring Boot`, `PostgreSQL`) were used by recommendations, whose top result matched all three. This used only the local sample catalog, not external job providers.
 
-These are local validation results, not production load measurements. The Compose and monitoring configurations, k6 scripts, and Prometheus scrape file were validated; the 20-VU measurement is configured for CI but has not yet produced a run artifact.
+The [CI load-test run](https://github.com/manikandanvijayakumarofficial-swe/talent-match/actions/runs/51448692687) completed both profiles. The three-minute, 20-VU baseline recorded a 33.64 ms p95 gateway API duration, 0.00% failed HTTP requests across 3,576 requests, and 3,574 of 3,574 successful endpoint checks. The separate 100-request burst test observed accepted traffic and `429` responses. CI uploaded sanitized JSON summaries for 30 days. These are measurements on a hosted CI runner with the sample catalog, not a production capacity guarantee.
 
 ## Local service addresses
 
@@ -85,7 +85,7 @@ docker compose -f docker-compose.services.yml -f docker-compose.services.local.y
 docker compose -f docker-compose.services.yml -f docker-compose.services.local.yml --profile load-test run --rm k6 run /scripts/rate-limit.js
 ```
 
-The load scripts create test accounts and recommendation data. Use a disposable Compose project/database for repeatable measurements, and record the hardware and observed results before presenting capacity claims.
+The load scripts create test accounts and recommendation data. Use a disposable Compose project/database for repeatable measurements. Repeat on target-like hardware and record resource utilization before making capacity claims.
 
 Job-service loads the labeled sample catalog on startup. It exposes authenticated `GET /api/jobs`, `GET /api/jobs/{jobId}`, and `POST /api/jobs/refresh/sample`; refresh is restricted to `ADMIN` and `SERVICE` roles.
 
