@@ -50,22 +50,6 @@ function registerTraceRequest() {
   }
 }
 
-function traceHasGatewayAndAuthSpans(response) {
-  if (response.status !== 200) {
-    return false;
-  }
-
-  const traces = response.json('data');
-  if (!Array.isArray(traces)) {
-    return false;
-  }
-
-  return traces.some((trace) => {
-    const services = Object.values(trace.processes || {}).map((process) => process.serviceName);
-    return services.includes('api-gateway') && services.includes('auth-service');
-  });
-}
-
 function waitForGatewayTrace() {
   const deadline = Date.now() + 30000;
   let serviceStatus = 0;
@@ -73,30 +57,62 @@ function waitForGatewayTrace() {
   let traceStatus = 0;
   let traceCount = 0;
   let traceServiceNames = [];
+  let sharedTraceCount = 0;
 
   while (Date.now() < deadline) {
-    const servicesResponse = http.get(`${jaegerUrl}/api/services`, { timeout: '5s' });
+    const servicesResponse = http.get(`${jaegerUrl}/api/v3/services`, { timeout: '5s' });
     serviceStatus = servicesResponse.status;
     if (serviceStatus === 200) {
-      const services = servicesResponse.json('data');
+      const services = servicesResponse.json('services');
       serviceNames = Array.isArray(services) ? services : [];
     }
 
+    const startTimeMin = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const startTimeMax = new Date(Date.now() + 1000).toISOString();
     const response = http.get(
-      `${jaegerUrl}/api/traces?service=api-gateway&lookback=1h&limit=20`,
+      `${jaegerUrl}/api/v3/traces?query.serviceName=api-gateway`
+        + `&query.startTimeMin=${encodeURIComponent(startTimeMin)}`
+        + `&query.startTimeMax=${encodeURIComponent(startTimeMax)}`
+        + '&query.pagination.pageSize=20',
       { timeout: '5s' },
     );
     traceStatus = response.status;
+    sharedTraceCount = 0;
     traceServiceNames = [];
     if (traceStatus === 200) {
-      const traces = response.json('data');
-      traceCount = Array.isArray(traces) ? traces.length : 0;
-      if (Array.isArray(traces)) {
-        traceServiceNames = traces.flatMap((trace) => Object.values(trace.processes || {})
-          .map((process) => process.serviceName));
+      const traceData = response.json('result');
+      const resourceSpans = traceData && traceData.resourceSpans;
+      traceCount = Array.isArray(resourceSpans) ? resourceSpans.length : 0;
+      const traceIdsByService = {};
+      if (Array.isArray(resourceSpans)) {
+        for (const resourceSpan of resourceSpans) {
+          const attributes = resourceSpan.resource && resourceSpan.resource.attributes;
+          const serviceAttribute = Array.isArray(attributes)
+            ? attributes.find((attribute) => attribute.key === 'service.name')
+            : null;
+          const serviceName = serviceAttribute
+            && serviceAttribute.value
+            && serviceAttribute.value.stringValue;
+          if (!serviceName) {
+            continue;
+          }
+
+          traceServiceNames.push(serviceName);
+          traceIdsByService[serviceName] = traceIdsByService[serviceName] || [];
+          for (const scopeSpan of resourceSpan.scopeSpans || []) {
+            for (const span of scopeSpan.spans || []) {
+              if (span.traceId) {
+                traceIdsByService[serviceName].push(span.traceId);
+              }
+            }
+          }
+        }
       }
+      const gatewayTraceIds = traceIdsByService['api-gateway'] || [];
+      const authTraceIds = new Set(traceIdsByService['auth-service'] || []);
+      sharedTraceCount = gatewayTraceIds.filter((traceId) => authTraceIds.has(traceId)).length;
     }
-    if (traceHasGatewayAndAuthSpans(response)) {
+    if (sharedTraceCount > 0) {
       return true;
     }
     sleep(2);
@@ -104,7 +120,8 @@ function waitForGatewayTrace() {
 
   throw new Error(
     `Jaeger trace missing: servicesStatus=${serviceStatus}, services=${serviceNames.join(',')}, `
-    + `traceStatus=${traceStatus}, traces=${traceCount}, spans=${traceServiceNames.join(',')}.`,
+    + `traceStatus=${traceStatus}, resourceSpans=${traceCount}, `
+    + `servicesWithSpans=${traceServiceNames.join(',')}, sharedTraces=${sharedTraceCount}.`,
   );
 }
 
