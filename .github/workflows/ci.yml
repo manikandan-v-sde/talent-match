@@ -42,6 +42,7 @@ jobs:
           echo "REDIS_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
           echo "GRAFANA_ADMIN_USER=ci-admin" >> "$GITHUB_ENV"
           echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "TRACING_SAMPLING_PROBABILITY=1" >> "$GITHUB_ENV"
       - name: Test microservices
         run: mvn -B -f services/pom.xml test
       - name: Start clean Compose stack
@@ -56,6 +57,8 @@ jobs:
         run: ./services/scripts/Test-GatewayLifecycle.ps1
       - name: Prepare load-test artifact directory
         run: mkdir -p artifacts/load-test && chmod 777 artifacts/load-test
+      - name: Verify metrics scraping and trace export
+        run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml --profile load-test run --rm k6 run /scripts/observability.js
       - name: Verify gateway rate limiting
         run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml --profile load-test run --rm k6 run /scripts/rate-limit.js
       - name: Refill gateway rate-limit bucket
