@@ -63,4 +63,15 @@ class ResumeParserTest {
         assertTrue(parsed.skills().isEmpty());
         assertTrue(parsed.experiences().isEmpty());
     }
+
+    @Test
+    void extractsAdjacentSkillsSeparatedByPunctuation() {
+        ParsedResume parsed = parser.parse("SKILLS\nJava, PostgreSQL, Redis");
+
+        Set<String> skills = parsed.skills().stream()
+                .map(CanonicalSkill::normalizedName)
+                .collect(Collectors.toSet());
+
+        assertEquals(Set.of("java", "postgresql", "redis"), skills);
+    }
 }

@@ -23,8 +23,7 @@
         <module>resume-service</module>
         <module>job-service</module>
         <module>recommendation-service</module>
-        <module>gateway</module>
-        <module>flow-test</module>
+        <module>api-gateway</module>
     </modules>
 
     <properties>

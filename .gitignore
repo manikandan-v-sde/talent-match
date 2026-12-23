@@ -6,6 +6,7 @@ target/
 .settings/
 .vscode/
 data/
+artifacts/load-test/
 *.log
 .env
 !.env.example

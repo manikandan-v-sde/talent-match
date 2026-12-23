@@ -1,0 +1,44 @@
+services:
+  postgres:
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+
+  auth-service:
+    ports:
+      - "${AUTH_SERVICE_HOST_PORT:-8081}:8081"
+      - "${AUTH_MANAGEMENT_HOST_PORT:-9081}:9081"
+
+  resume-service:
+    ports:
+      - "${RESUME_SERVICE_HOST_PORT:-8082}:8082"
+      - "${RESUME_MANAGEMENT_HOST_PORT:-9082}:9082"
+
+  job-service:
+    ports:
+      - "${JOB_SERVICE_HOST_PORT:-8083}:8083"
+      - "${JOB_MANAGEMENT_HOST_PORT:-9083}:9083"
+
+  recommendation-service:
+    ports:
+      - "${RECOMMENDATION_SERVICE_HOST_PORT:-8084}:8084"
+      - "${RECOMMENDATION_MANAGEMENT_HOST_PORT:-9084}:9084"
+
+  api-gateway:
+    ports:
+      - "${GATEWAY_MANAGEMENT_HOST_PORT:-9080}:9080"
+
+  prometheus:
+    ports:
+      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
+
+  grafana:
+    ports:
+      - "${GRAFANA_HOST_PORT:-3000}:3000"
+
+  jaeger:
+    ports:
+      - "${JAEGER_HOST_PORT:-16686}:16686"

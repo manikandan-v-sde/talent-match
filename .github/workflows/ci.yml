@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,3 +19,58 @@ jobs:
           cache: maven
       - name: Build and test
         run: mvn -B verify
+
+  microservices-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      COMPOSE_PROJECT_NAME: talent-match-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Generate ephemeral Compose credentials
+        shell: bash
+        run: |
+          echo "DB_USERNAME=talentmatch" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SERVICE_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "DB_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "REDIS_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "GRAFANA_ADMIN_USER=ci-admin" >> "$GITHUB_ENV"
+          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Test microservices
+        run: mvn -B -f services/pom.xml test
+      - name: Start clean Compose stack
+        run: >-
+          docker compose
+          -p "$COMPOSE_PROJECT_NAME"
+          -f docker-compose.services.yml
+          -f docker-compose.services.ci.yml
+          up --build --detach --wait --wait-timeout 300
+      - name: Verify gateway lifecycle
+        shell: pwsh
+        run: ./services/scripts/Test-GatewayLifecycle.ps1
+      - name: Verify gateway rate limiting
+        run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml --profile load-test run --rm k6 run --summary-export=/results/rate-limit.json /scripts/rate-limit.js
+      - name: Run gateway load profile
+        run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml --profile load-test run --rm k6 run --summary-export=/results/gateway-load-summary.json /scripts/gateway.js
+      - name: Upload load-test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: microservices-load-test-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/load-test/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Show Compose logs on failure
+        if: failure()
+        continue-on-error: true
+        run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml -f docker-compose.services.ci.yml logs --no-color --tail=200
+      - name: Remove isolated Compose stack and volumes
+        if: always()
+        continue-on-error: true
+        run: docker compose -p "$COMPOSE_PROJECT_NAME" -f docker-compose.services.yml -f docker-compose.services.ci.yml down --volumes --remove-orphans

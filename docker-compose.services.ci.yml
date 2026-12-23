@@ -1,0 +1,4 @@
+services:
+  api-gateway:
+    ports:
+      - "${GATEWAY_MANAGEMENT_HOST_PORT:-9080}:9080"

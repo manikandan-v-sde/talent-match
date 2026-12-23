@@ -48,23 +48,34 @@ public class BearerAuthenticationFilter extends OncePerRequestFilter {
             ApiErrors.write(response, 401, "Authentication is required", request.getRequestURI());
             return;
         }
+        AccessTokens.Access access;
         try {
-            AccessTokens.Access access = AccessTokens.parse(jwtSecret, header.substring(7).trim());
-            if (access.expiresAt().isBefore(Instant.now()) || deniedSafely(access.tokenId())) {
-                ApiErrors.write(response, 401, "Authentication is required", request.getRequestURI());
-                return;
-            }
-            var authentication = new UsernamePasswordAuthenticationToken(
-                    access,
-                    header,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + access.role()))
-            );
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-            chain.doFilter(request, response);
+            access = AccessTokens.parse(jwtSecret, header.substring(7).trim());
         } catch (RuntimeException ex) {
             SecurityContextHolder.clearContext();
             ApiErrors.write(response, 401, "Authentication is required", request.getRequestURI());
+            return;
         }
+        boolean tokenDenied;
+        try {
+            tokenDenied = denied.test(access.tokenId());
+        } catch (RuntimeException ex) {
+            SecurityContextHolder.clearContext();
+            ApiErrors.write(response, 503, "Authentication status could not be verified", request.getRequestURI());
+            return;
+        }
+        if (access.expiresAt().isBefore(Instant.now()) || tokenDenied) {
+            SecurityContextHolder.clearContext();
+            ApiErrors.write(response, 401, "Authentication is required", request.getRequestURI());
+            return;
+        }
+        var authentication = new UsernamePasswordAuthenticationToken(
+                access,
+                header,
+                List.of(new SimpleGrantedAuthority("ROLE_" + access.role()))
+        );
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        chain.doFilter(request, response);
     }
 
     private boolean acceptsServiceToken(String supplied) {
@@ -74,11 +85,4 @@ public class BearerAuthenticationFilter extends OncePerRequestFilter {
         return MessageDigest.isEqual(serviceToken.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8));
     }
 
-    private boolean deniedSafely(String tokenId) {
-        try {
-            return denied.test(tokenId);
-        } catch (RuntimeException ex) {
-            return false;
-        }
-    }
 }

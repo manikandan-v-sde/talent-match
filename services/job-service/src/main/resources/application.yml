@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: job-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/talentmatch_jobs}
+    username: ${DB_USERNAME:talentmatch}
+    password: ${DB_PASSWORD:talentmatch}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+server:
+  port: ${PORT:8083}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+talentmatch:
+  jwt-secret: ${JWT_SECRET:}
+  service-token: ${SERVICE_TOKEN:}
+  providers:
+    greenhouse:
+      boards: ${GREENHOUSE_BOARDS:}
+    lever:
+      companies: ${LEVER_COMPANIES:}
+    adzuna:
+      app-id: ${ADZUNA_APP_ID:}
+      app-key: ${ADZUNA_APP_KEY:}
+      country: ${ADZUNA_COUNTRY:us}
+      what: ${ADZUNA_WHAT:software engineer}
+      where: ${ADZUNA_WHERE:}
+logging:
+  pattern:
+    console: '{"time":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","service":"job","message":"%msg"}%n'

@@ -159,6 +159,7 @@ The only timings recorded so far are in-process and synthetic. See [docs/perform
 ## Further reading
 
 - [Architecture](docs/architecture.md)
+- [Microservices migration status](docs/microservices.md)
 - [Database design](docs/database-design.md)
 - [Recommendation engine](docs/recommendation-engine.md)
 - [Resume processing](docs/resume-processing.md)

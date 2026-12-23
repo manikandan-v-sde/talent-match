@@ -115,8 +115,10 @@ public final class SkillDictionary {
                 if (idx < 0) {
                     break;
                 }
-                if (!overlaps(used, idx, idx + needle.length())) {
-                    mark(used, idx, idx + needle.length());
+                int contentStart = idx + 1;
+                int contentEnd = idx + needle.length() - 1;
+                if (!overlaps(used, contentStart, contentEnd)) {
+                    mark(used, contentStart, contentEnd);
                     CanonicalSkill skill = BY_ALIAS.get(alias);
                     found.putIfAbsent(skill.normalizedName(), skill);
                 }
