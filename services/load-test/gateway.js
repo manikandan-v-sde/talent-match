@@ -69,3 +69,12 @@ export default function ({ token }) {
 
   sleep(1);
 }
+
+export function handleSummary(data) {
+  return {
+    '/results/gateway-load-summary.json': JSON.stringify({
+      root_group: data.root_group,
+      metrics: data.metrics,
+    }, null, 2),
+  };
+}

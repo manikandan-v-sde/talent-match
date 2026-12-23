@@ -49,3 +49,12 @@ export default function ({ token }) {
     'the burst rejects requests beyond capacity': (values) => values.some((status) => status === 429),
   });
 }
+
+export function handleSummary(data) {
+  return {
+    '/results/rate-limit.json': JSON.stringify({
+      root_group: data.root_group,
+      metrics: data.metrics,
+    }, null, 2),
+  };
+}
