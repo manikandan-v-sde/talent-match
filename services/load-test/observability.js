@@ -55,6 +55,7 @@ function waitForGatewayTrace() {
   let serviceStatus = 0;
   let serviceNames = [];
   let traceStatus = 0;
+  let traceError = '';
   let traceCount = 0;
   let traceServiceNames = [];
   let sharedTraceCount = 0;
@@ -69,14 +70,26 @@ function waitForGatewayTrace() {
 
     const startTimeMin = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const startTimeMax = new Date(Date.now() + 1000).toISOString();
-    const response = http.get(
-      `${jaegerUrl}/api/v3/traces?query.serviceName=api-gateway`
-        + `&query.startTimeMin=${encodeURIComponent(startTimeMin)}`
-        + `&query.startTimeMax=${encodeURIComponent(startTimeMax)}`
-        + '&query.pagination.pageSize=20',
-      { timeout: '5s' },
+    const response = http.post(
+      `${jaegerUrl}/api/v3/traces`,
+      JSON.stringify({
+        query: {
+          serviceName: 'api-gateway',
+          startTimeMin,
+          startTimeMax,
+          pagination: { pageSize: 20 },
+        },
+      }),
+      { headers: { 'Content-Type': 'application/json' }, timeout: '5s' },
     );
     traceStatus = response.status;
+    traceError = '';
+    if (traceStatus >= 400) {
+      const errorBody = response.json();
+      traceError = (errorBody && errorBody.error && errorBody.error.message)
+        || (errorBody && errorBody.message)
+        || `HTTP ${traceStatus}`;
+    }
     sharedTraceCount = 0;
     traceServiceNames = [];
     if (traceStatus === 200) {
@@ -115,12 +128,15 @@ function waitForGatewayTrace() {
     if (sharedTraceCount > 0) {
       return true;
     }
+    if (traceStatus >= 400 && traceStatus < 500) {
+      break;
+    }
     sleep(2);
   }
 
   throw new Error(
     `Jaeger trace missing: servicesStatus=${serviceStatus}, services=${serviceNames.join(',')}, `
-    + `traceStatus=${traceStatus}, resourceSpans=${traceCount}, `
+    + `traceStatus=${traceStatus}, traceError=${traceError}, resourceSpans=${traceCount}, `
     + `servicesWithSpans=${traceServiceNames.join(',')}, sharedTraces=${sharedTraceCount}.`,
   );
 }
