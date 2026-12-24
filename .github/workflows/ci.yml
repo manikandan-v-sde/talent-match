@@ -17,12 +17,13 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Build and test
-        run: mvn -B verify
+      - name: Test services
+        run: mvn -B -f services/pom.xml test
 
   microservices-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    needs: test
     env:
       COMPOSE_PROJECT_NAME: talent-match-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -53,8 +54,6 @@ jobs:
           echo "GRAFANA_ADMIN_USER=ci-admin" >> "$GITHUB_ENV"
           echo "GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD" >> "$GITHUB_ENV"
           echo "TRACING_SAMPLING_PROBABILITY=1" >> "$GITHUB_ENV"
-      - name: Test microservices
-        run: mvn -B -f services/pom.xml test
       - name: Start clean Compose stack
         run: >-
           docker compose

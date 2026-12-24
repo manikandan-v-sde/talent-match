@@ -1,5 +1,7 @@
 # Job ingestion
 
+Job-service owns the catalog. The startup sample provider is enabled by default, while the external providers are opt-in.
+
 `JobSourceProvider` has four implementations.
 
 | Code | When it runs | Snapshot |

@@ -1,37 +1,49 @@
 # Performance
 
-## What was measured
+## Hosted Compose load profile
 
-One local unit test, `PerformanceBenchmarkTest`, ran on the development machine after `mvn -B test` with Java 21.0.13 and Maven 3.9.9. The process was a single test thread. The data was synthetic. This was not a warmed benchmark harness and not a load test.
-
-From the second successful run, written to `target/benchmark-results.txt`:
+The latest [CI end-to-end run](https://github.com/manikandanvijayakumarofficial-swe/talent-match/actions/runs/51457861997) ran the service deployment with the sample catalog for three minutes at 20 virtual users.
 
 | Measurement | Result |
-| --- | --- |
-| Resume text parses | 200 |
-| Mean time per parse | 0.340 ms |
-| Jobs passed to the ranker | 1000 |
-| Time for one rank call, returning 50 rows | 184.916 ms |
+| --- | ---: |
+| Gateway API duration, p95 | 21.71 ms |
+| HTTP requests | 3,582 |
+| Failed HTTP requests | 0 (0%) |
+| Endpoint checks | 3,580 / 3,580 passed |
+| Observability checks | 5 Prometheus targets up; shared gateway/auth trace found |
+| Rate-limit burst check | Accepted traffic and HTTP `429` both observed |
 
-The parse mean includes the first calls, so it is not a steady-state number. The rank time is a single call over 1000 small in-memory jobs, not a database query.
+This is one measurement on a GitHub-hosted CI runner. It uses the sample catalog and is not a production capacity claim or a target-hardware benchmark. The sanitized summaries are downloadable from the CI run for 30 days.
 
-An earlier run in the same session reported 0.197 ms mean parse time and 187.666 ms for the same 1000-job rank. The two runs are the same test, not two environments.
+## Local isolated Compose proof (2026-12-24)
 
-## What was not measured
+The service-only stack was started in a clean Compose project with all five services healthy. The gateway lifecycle passed, Prometheus reported all five services up, Jaeger found a shared gateway/auth trace, and the 100-request rate-limit burst observed both accepted requests and HTTP `429`.
 
-API latency, PostgreSQL query time, Redis hit time, and throughput were not measured. `ApplicationFlowTest` did start PostgreSQL 16, Redis 7, and the API together and passed. That run checks behavior. It does not record those timings, and they are not estimated here.
+| Measurement | Result |
+| --- | ---: |
+| Gateway API duration, p95 | 77.02 ms |
+| HTTP request duration, p95 | 79.48 ms |
+| Load profile | 20 virtual users for 3 minutes |
+| HTTP requests | 3,454 |
+| Failed HTTP requests | 0 (0%) |
+| Endpoint checks | 3,452 / 3,452 passed |
 
-Micrometer timers named `talentmatch.resume.parse`, `talentmatch.ingestion`, and `talentmatch.recommendation.calculate` record live durations once the application is running. Read them from `/actuator/prometheus` instead of copying the unit-test table into a dashboard.
+The service reactor also passed all 46 tests with 0 failures and 0 skips. This isolated local run used the sample catalog on a 2-GB Docker host; the existing Compose stack was paused during validation to avoid resource contention. It is reproducible local evidence, not a hosted-CI run or a production capacity claim.
 
-## How the design stays bounded
+## What this profile does not measure
 
-- Recommendation results are capped, default 50.
-- External board reads are capped at 100 jobs per refresh.
-- HTTP clients time out.
-- The async pool has 2 core threads, 4 max threads, and a queue of 50. A full queue runs the task on the caller instead of growing without limit.
-- Resume files are rejected above 5 MB, 20 PDF pages, or 4000 DOCX paragraphs.
-- Cache keys include versions, so a stale recommendation is a miss rather than a scan of Redis.
+It does not establish a production SLO or capacity limit. PostgreSQL query time, Redis latency under production load, multi-instance behavior, resource utilization, and target deployment networking were not isolated as benchmarks. The CI stack validates end-to-end behavior and provides a repeatable comparison point, not a hardware-independent performance guarantee.
 
-## Complexity
+## Bounded work and current scaling boundary
 
-Ranking is `O(J * (S + T))` time and `O(J)` extra space before the limit, as described in the recommendation document. Deduplication lookups are point queries on external id, normalized URL, and content hash, each backed by an index or a unique key.
+- The service gateway rate limiter uses a shared Redis token bucket, configured by default for 20 requests per second and burst capacity 40.
+- External HTTP clients have timeouts and bounded retries.
+- Resume parsing enforces file, page/paragraph, and extraction limits.
+- Recommendation-service currently fetches up to 100 active jobs synchronously from job-service before scoring.
+- CI tests 20 virtual users for three minutes; this is a starter profile rather than a maximum-capacity test.
+
+Ranking is `O(J * (S + T))` time and `O(J)` extra space before the result limit, as described in [recommendation-engine.md](recommendation-engine.md). If catalog growth makes the current fetch-and-score path costly, measure it first and design pagination/filtering in job-service before raising the fetch boundary.
+
+## Next benchmark
+
+Repeat the same profile on target-like hardware and record the CPU/memory allocation, database and Redis topology, database pool settings, network path, and Compose/service versions. Include warm-up, duration, request mix, error thresholds, and raw sanitized summaries so results can be compared honestly.

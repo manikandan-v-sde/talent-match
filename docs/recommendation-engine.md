@@ -1,6 +1,6 @@
 # Recommendation engine
 
-`RecommendationEngine` is a deterministic weighted sum. It does not train a model and it does not call an external ranker.
+`RecommendationEngine` in `talentmatch-core` is a deterministic weighted sum used by recommendation-service. It does not train a model and it does not call an external ranker.
 
 ## Inputs
 
@@ -36,6 +36,8 @@ Higher total, then higher required-skill coverage, then later `postedAt`, then j
 ## Complexity
 
 For `J` jobs, `S` skills on a job, and `T` titles compared, the scan is `O(J * (S + T))` time because skill checks are hash lookups. The result list is `O(J)` before the limit is applied. Space for the candidate skill set is `O(S)`. The service then keeps at most `talentmatch.recommendation.result-limit` rows, which defaults to 50.
+
+In the service deployment, recommendation-service fetches candidate/profile data from auth-service and resume-service and up to 100 active jobs from job-service over authenticated internal REST calls before invoking this engine. The synchronous fetch is a current scale boundary; pagination and filtering should be measured and designed before increasing the catalog substantially.
 
 ## Incomplete profiles
 

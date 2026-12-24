@@ -1,6 +1,5 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
-COPY pom.xml .
 COPY services ./services
 RUN --mount=type=cache,target=/root/.m2 mvn -B -f services/pom.xml -Dmaven.test.skip=true package
 

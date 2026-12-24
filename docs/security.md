@@ -10,11 +10,15 @@ Uploads are limited to 5 MB by the servlet container and again by the service. T
 
 SQL is JPQL or Spring Data method names against bound parameters. Native SQL is limited to Flyway migrations.
 
-Rate limiting is an in-memory sliding window: 10 auth requests per minute and 120 API requests per minute per direct remote address, unless overridden. The limiter does not trust `X-Forwarded-For`. One process does not share counters with another.
+Spring Cloud Gateway uses a Redis-backed token bucket, defaulting to 20 tokens per second with burst capacity 40. Its key is the direct peer IP, not a caller-supplied forwarding header. Behind a reverse proxy, all users may share a bucket until a trusted-proxy-aware resolver is configured.
 
 Error bodies do not include stack traces or the rejected field values beyond validation messages. Unexpected exceptions are logged server-side and returned as "Unexpected server error". Resume text is not logged.
 
 Secrets belong in the environment. `.env.example` lists the names and uses placeholders only. `application.yml` does not ship a JWT signing key. The process refuses to start until `JWT_SECRET` is at least 32 bytes.
+
+The service deployment also requires a separate high-entropy `SERVICE_TOKEN` for internal service APIs. All services currently validate user JWTs using the same configured signing secret. Rotate these values through a secret manager in production; do not copy CI's generated ephemeral values into local or deployment configuration.
+
+The Compose stack keeps service, database, and management ports private by default and publishes the gateway. This is network exposure reduction, not a substitute for TLS termination at a trusted ingress, network policy, managed credentials, or monitoring access controls. See [microservices.md](microservices.md) for the current deployment gaps.
 
 ## What the public repository is allowed to contain
 
@@ -24,7 +28,7 @@ A few strings in the repo look like passwords and are still safe to publish:
 
 - `talentmatch` is the local PostgreSQL user and password in Docker Compose and in the setup notes. It only exists for the database this project starts on your machine.
 - `password123` appears in the README and in tests as an example account. It is not an account on a real service.
-- The JWT value in `src/test/resources/application-test.yml` signs tokens only while the test profile is active.
+- CI and test JWTs are ephemeral/non-production values. Production secrets must be injected through the environment and must not be committed.
 
 Adzuna, Greenhouse, and Lever credentials are empty unless you set them yourself. Do not commit a filled-in `.env`.
 

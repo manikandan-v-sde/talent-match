@@ -1,6 +1,6 @@
-# Microservices migration status
+# Service deployment status
 
-The original Spring Boot application remains the working baseline. Code under `services/` is a gradual extraction, not yet a replacement production deployment.
+The repository deploys TalentMatch as five Spring Boot services under `services/`. The Compose deployment is verified end to end in CI; it is a single-host baseline, not a highly available production environment.
 
 ## Current modules
 
@@ -23,20 +23,13 @@ Run the services reactor from the repository root:
 mvn -f services/pom.xml test
 ```
 
-GitHub Actions runs the monolith verification and, in a separate job, the service tests, clean Compose-backed gateway lifecycle, rate-limit and k6 baseline checks on pushes and pull requests. The job generates per-run credentials, uses a unique Compose project and fresh volumes, waits for service health, uploads k6 summaries for 30 days, prints recent service logs on failure, and removes only its isolated stack.
+GitHub Actions runs the service test suite and, after it passes, a clean Compose-backed gateway lifecycle, rate-limit, observability, and k6 baseline checks on pushes and pull requests. The job generates per-run credentials, uses a unique Compose project and fresh volumes, waits for service health, uploads k6 summaries for 30 days, prints recent service logs on failure, and removes only its isolated stack.
 
-The root monolith is still built and tested separately:
-
-```powershell
-mvn test
-```
-
-Verification completed for this migration slice:
+Verification completed for the service deployment:
 
 - The service reactor ran 46 tests with 0 failures and 0 skips after the production-hardening changes.
 - The gateway rate-limit integration test used Redis Testcontainers and confirmed that requests beyond the burst receive `429`; differing caller-supplied `X-Forwarded-For` values do not change the rate-limit key.
 - The recommendation lifecycle integration test ran against real PostgreSQL and Redis Testcontainers, covering persistence, dismissal/regeneration, user ownership, application updates, and Redis token revocation.
-- The monolith suite ran 14 tests with 0 failures and 0 skips, including its Docker-backed application flow.
 - The Compose stack built and all five services reported healthy. A gateway workflow registered a candidate, saved and retrieved profile/preferences, and returned 8 recommendations; a second user saw an empty profile.
 - A gateway lifecycle smoke test generated/listed recommendations, saved a job, created and updated an application, dismissed a job and confirmed it disappeared after regeneration, verified duplicate saves return `409`, and confirmed another user cannot read that recommendation (`404`).
 - The repeatable gateway smoke script lives at `services/scripts/Test-GatewayLifecycle.ps1`. Its workflow was exercised against the live Compose stack: 8 initial recommendations, 7 after dismissal, duplicate save `409`, and cross-user recommendation `404`.
@@ -121,7 +114,7 @@ Recommendation endpoints require a user JWT. Candidate profile and preferences a
 }
 ```
 
-If the candidate has not confirmed a profile yet, the latest successfully parsed resume supplies skills, experience, and titles. A confirmed profile is authoritative, including when a candidate intentionally clears a field. Recommendation-service fetches the first 100 active jobs from job-service and candidate data from auth/resume services using `X-Service-Token`, then invokes the deterministic scoring engine shared with the monolith. The service stores the current recommendation set per user; `GET /api/recommendations` lists it and `GET /api/recommendations/{id}` enforces user ownership.
+If the candidate has not confirmed a profile yet, the latest successfully parsed resume supplies skills, experience, and titles. A confirmed profile is authoritative, including when a candidate intentionally clears a field. Recommendation-service fetches the first 100 active jobs from job-service and candidate data from auth/resume services using `X-Service-Token`, then invokes the deterministic scoring engine from `talentmatch-core`. The service stores the current recommendation set per user; `GET /api/recommendations` lists it and `GET /api/recommendations/{id}` enforces user ownership.
 
 Recommendation lifecycle routes, also through the gateway:
 
@@ -131,8 +124,8 @@ Recommendation lifecycle routes, also through the gateway:
 
 Saved-job and application responses preserve the job details at the time of the action. Each route scopes reads and updates to the authenticated user; duplicate saved jobs or applications return a conflict.
 
-## Known gaps and next migration steps
+## Known gaps and next steps
 
 - Replace single-host PostgreSQL, Redis, and in-memory Jaeger storage with managed/high-availability services and backups for a real deployment; inject secrets through a secret manager and terminate TLS at a trusted ingress.
-- Run the new k6 profiles against the updated Compose stack and retain measured latency/error-rate evidence; the configured thresholds are not yet measured capacity claims.
+- Repeat the k6 profiles on target-like hardware and record resource utilization before making deployment-specific capacity claims.
 - Evaluate Kafka only for asynchronous ingestion/parsing events; current service calls are synchronous REST.

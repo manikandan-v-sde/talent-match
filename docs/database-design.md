@@ -1,53 +1,34 @@
 # Database design
 
-PostgreSQL is the system of record. Flyway applies `V1__init.sql` and `V2__preferred_skills.sql`. Hibernate `ddl-auto` is `validate`.
+The service deployment uses PostgreSQL as the system of record. Docker Compose starts one PostgreSQL server and initializes four separate databases; separate databases enforce logical ownership but do not provide separate database hosts or high availability.
 
-```mermaid
-erDiagram
-    USERS ||--o| CANDIDATE_PROFILES : owns
-    USERS ||--o{ REFRESH_TOKENS : has
-    CANDIDATE_PROFILES ||--o{ RESUMES : uploads
-    CANDIDATE_PROFILES ||--o{ CANDIDATE_SKILLS : lists
-    SKILLS ||--o{ CANDIDATE_SKILLS : classifies
-    CANDIDATE_PROFILES ||--o{ CANDIDATE_EXPERIENCES : worked
-    CANDIDATE_PROFILES ||--o| JOB_PREFERENCES : prefers
-    JOB_PREFERENCES ||--o{ PREFERRED_LOCATIONS : located
-    JOB_PREFERENCES ||--o{ PREFERRED_JOB_TITLES : targets
-    JOB_PREFERENCES ||--o{ PREFERRED_SKILLS : wants
-    JOB_PREFERENCES ||--o{ EXCLUDED_COMPANIES : blocks
-    COMPANIES ||--o{ JOBS : posts
-    JOB_SOURCES ||--o{ JOBS : supplies
-    JOBS ||--o{ JOB_SKILLS : requires
-    SKILLS ||--o{ JOB_SKILLS : names
-    CANDIDATE_PROFILES ||--o{ RECOMMENDATIONS : receives
-    JOBS ||--o{ RECOMMENDATIONS : matched
-    CANDIDATE_PROFILES ||--o{ SAVED_JOBS : saves
-    CANDIDATE_PROFILES ||--o{ JOB_APPLICATIONS : tracks
-    CANDIDATE_PROFILES ||--o{ RECOMMENDATION_FEEDBACK : rates
-```
+| Database | Owner | Data |
+| --- | --- | --- |
+| `talentmatch_auth` | auth-service | Users, refresh-token state, candidate profiles, skills, and preferences |
+| `talentmatch_resume` | resume-service | Resume metadata, parse state, and parsed-resume fields |
+| `talentmatch_jobs` | job-service | Companies, job records, normalized skills, source/configuration state |
+| `talentmatch_recommendations` | recommendation-service | Recommendation snapshots, feedback, saved jobs, and applications |
 
-## Constraints that matter
+Resume file bytes are stored in the mounted resume-storage volume, not in PostgreSQL. Each service applies its own Flyway migrations from `services/<service>/src/main/resources/db/migration`; JPA validates the resulting schema rather than creating or updating it.
 
-- One profile and one preference row per user.
-- One skill row per normalized name. A candidate cannot store the same skill twice.
-- One job per `(source_code, external_id)`.
-- One recommendation, saved job, and application per candidate and job.
-- Salary minimum cannot exceed salary maximum.
-- Resume, job, application, and feedback statuses are check constraints, not free text.
+## Data ownership and service boundaries
 
-## Indexes
+- Each service is the only writer to its database.
+- Cross-service reads use authenticated internal HTTP APIs. Recommendation-service asks auth-service/resume-service for candidate data and job-service for active jobs.
+- There are no foreign keys across databases and no distributed transaction. Lifecycle operations that span a service boundary must handle HTTP failures and partial progress explicitly.
+- Redis stores rate-limit and token-revocation state; it is not the durable source of domain records.
 
-- Refresh tokens by user.
-- Resumes by candidate and created time.
-- Jobs by status and posted time, by normalized URL, by content hash, and by normalized title plus location.
-- Recommendations by candidate and score.
-- Applications by candidate and applied time.
-- Ingestion runs by source and start time.
+## Constraints and indexes
 
-## Fetching
+Each service's migrations define its own uniqueness, check constraints, foreign keys, and indexes. Job deduplication uses provider identity and normalized job fields; candidate lifecycle data is constrained within recommendation-service's database. Review the service migration files when changing a persisted contract:
 
-`hibernate.default_batch_fetch_size` is 25. Job skill collections also use `@BatchSize`. Recommendation and saved-job reads entity-graph the job and company. Profile reads that need several child lists do not join-fetch more than one list in the same query, which avoids a multiple-bag fetch.
+- `services/auth-service/src/main/resources/db/migration/`
+- `services/resume-service/src/main/resources/db/migration/`
+- `services/job-service/src/main/resources/db/migration/`
+- `services/recommendation-service/src/main/resources/db/migration/`
 
-## Transactions
+Schema changes should be additive and deployed with the owning service. Do not query another service's tables to avoid implementing or calling its API.
 
-Registration writes the user, profile, and preferences together. Ingestion commits each posting in its own transaction so one bad row does not roll back the board. Recommendation generation deletes the candidate's previous rows and inserts the new ranking in one transaction. Feedback does not keep a foreign key to a recommendation row that is about to be deleted.
+## Deployment limitation
+
+Local Compose stores all four logical databases on one PostgreSQL instance with local volumes. A production deployment still needs managed/high-availability database infrastructure, backups, restore drills, monitoring, and per-service credentials/network policy. The current CI run validates migrations and service behavior; it does not validate production backup or failover behavior.
