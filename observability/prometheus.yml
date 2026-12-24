@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: talentmatch
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - api-gateway:9080
+          - auth-service:9081
+          - resume-service:9082
+          - job-service:9083
+          - recommendation-service:9084

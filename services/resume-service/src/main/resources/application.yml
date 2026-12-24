@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: resume-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/talentmatch_resume}
+    username: ${DB_USERNAME:talentmatch}
+    password: ${DB_PASSWORD:talentmatch}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+server:
+  port: ${PORT:8082}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+talentmatch:
+  jwt-secret: ${JWT_SECRET:}
+  service-token: ${SERVICE_TOKEN:}
+  resume:
+    storage-dir: ${RESUME_STORAGE_DIR:${java.io.tmpdir}/talentmatch-resumes}
+logging:
+  pattern:
+    console: '{"time":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","service":"resume","message":"%msg"}%n'

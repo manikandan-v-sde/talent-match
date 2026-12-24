@@ -6,6 +6,9 @@ target/
 .settings/
 .vscode/
 data/
+artifacts/load-test/
+docs/github-and-resume.md
+docs/interview-preparation.md
 *.log
 .env
 !.env.example

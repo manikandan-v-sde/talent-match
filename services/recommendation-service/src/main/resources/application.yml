@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: recommendation-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/talentmatch_recommendations}
+    username: ${DB_USERNAME:talentmatch}
+    password: ${DB_PASSWORD:talentmatch}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+server:
+  port: ${PORT:8084}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+talentmatch:
+  jwt-secret: ${JWT_SECRET:}
+  service-token: ${SERVICE_TOKEN:}
+  job-service-url: ${JOB_SERVICE_URL:http://localhost:8083}
+  auth-service-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+  resume-service-url: ${RESUME_SERVICE_URL:http://localhost:8082}
+logging:
+  pattern:
+    console: '{"time":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","service":"recommendation","message":"%msg"}%n'

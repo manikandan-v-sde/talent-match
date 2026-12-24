@@ -1,46 +1,49 @@
 # API design
 
-All JSON endpoints live under `/api`. Errors use `ErrorResponse`: timestamp, status, error, message, path, and field errors. Validation failures return 400. Unknown ids that do not belong to the caller return 404, including another user's resume. Duplicate email, duplicate save, and duplicate application return 409. Admin routes return 403 for a normal user and 401 when no token is present.
+The public API enters through `api-gateway` at port 8080. The gateway preserves request paths and forwards the `Authorization` header to the owning service. Each service validates JWTs and enforces ownership itself; being routed by the gateway is not authorization.
 
-| Method | Path | Auth | Purpose |
+## Public route ownership
+
+| Method | Path | Owner | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/auth/register` | Public | Create account and tokens |
-| POST | `/api/auth/login` | Public | Issue tokens |
-| POST | `/api/auth/refresh` | Public | Rotate refresh token |
-| POST | `/api/auth/logout` | Public | Revoke refresh token and denylist access token |
-| GET, PUT | `/api/users/me` | User | Read or rename the account |
-| POST | `/api/resumes` | User | Upload PDF or DOCX |
-| GET | `/api/resumes/current` | User | Current file status |
-| GET | `/api/resumes/current/parsed` | User | Profile produced from the file |
-| GET | `/api/resumes/{id}` | User | Status for an owned resume |
-| POST | `/api/resumes/{id}/retry` | User | Retry a failed parse |
-| DELETE | `/api/resumes/current` | User | Delete the current file |
-| GET, PUT | `/api/candidate` | User | Profile |
-| PUT | `/api/candidate/skills` | User | Replace skills |
-| PUT | `/api/candidate/experiences` | User | Replace experience |
-| PUT | `/api/candidate/education` | User | Replace education |
-| PUT | `/api/candidate/certifications` | User | Replace certifications |
-| PUT | `/api/candidate/projects` | User | Replace projects |
-| GET, PUT | `/api/preferences` | User | Preferences, locations, titles, skills |
-| PUT | `/api/preferences/locations` | User | Replace locations only |
-| PUT | `/api/preferences/titles` | User | Replace titles only |
-| PUT | `/api/preferences/skills` | User | Replace preferred skills only |
-| GET | `/api/jobs` | User | Search active jobs |
-| GET | `/api/jobs/{id}` | User | Job detail |
-| POST | `/api/recommendations` | User | Generate and return the ranking |
-| POST | `/api/recommendations/refresh` | User | Same as generate |
-| GET | `/api/recommendations` | User | Page through the stored ranking |
-| GET | `/api/recommendations/{id}` | User | One explanation |
-| POST, GET | `/api/saved-jobs` | User | Save and list |
-| DELETE | `/api/saved-jobs/{jobId}` | User | Remove a save |
-| POST, GET | `/api/applications` | User | Apply and list history |
-| PATCH | `/api/applications/{id}` | User | Update status |
-| POST | `/api/feedback` | User | Relevant or not relevant |
-| POST | `/api/feedback/dismiss` | User | Hide a job |
-| POST | `/api/admin/ingestion/refresh` | Admin | Run enabled providers |
-| GET | `/api/admin/ingestion/runs` | Admin | Ingestion history |
-| GET | `/api/admin/ingestion/providers` | Admin | Provider configuration and last status |
+| POST | `/api/auth/register` | Auth | Register and issue tokens |
+| POST | `/api/auth/login` | Auth | Authenticate and issue tokens |
+| POST | `/api/auth/refresh` | Auth | Rotate refresh token |
+| POST | `/api/auth/logout` | Auth | Revoke refresh/access tokens |
+| GET, PUT | `/api/users/me` | Auth | Read/update current user |
+| GET, PUT | `/api/candidate/profile` | Auth | Read/replace candidate profile |
+| GET, PUT | `/api/candidate/preferences` | Auth | Read/replace matching preferences |
+| POST | `/api/resumes` | Resume | Upload PDF or DOCX |
+| GET | `/api/resumes/current` | Resume | Current resume status |
+| GET | `/api/resumes/current/parsed` | Resume | Parsed fields |
+| GET | `/api/resumes/{id}` | Resume | Owned resume status |
+| POST | `/api/resumes/{id}/retry` | Resume | Retry a failed parse |
+| DELETE | `/api/resumes/current` | Resume | Delete current resume |
+| GET | `/api/jobs` | Job | Search active jobs |
+| GET | `/api/jobs/{jobId}` | Job | Read job details |
+| POST | `/api/jobs/refresh/sample` | Job | Refresh sample catalog; privileged role required |
+| POST | `/api/recommendations` | Recommendation | Generate and persist recommendations |
+| GET | `/api/recommendations` | Recommendation | List current user's recommendations |
+| GET | `/api/recommendations/{id}` | Recommendation | Read one owned recommendation |
+| POST | `/api/feedback` | Recommendation | Record relevance feedback |
+| POST | `/api/feedback/dismiss` | Recommendation | Dismiss a job |
+| POST, GET | `/api/saved-jobs` | Recommendation | Save/list jobs |
+| DELETE | `/api/saved-jobs/{jobId}` | Recommendation | Remove a saved job |
+| POST, GET | `/api/applications` | Recommendation | Create/list application tracking |
+| PATCH | `/api/applications/{id}` | Recommendation | Update an owned application's status/notes |
 
-List endpoints take `page` and `size`. Size is capped at 50. Job search treats a blank query as "no filter" rather than a SQL `NULL`, which keeps the PostgreSQL parameter type stable.
+Exact payloads and validation are defined by the service controllers and DTOs. For recommendation requests, the client supplies a result limit; candidate data is loaded server-side. Do not send a candidate profile as trusted ranking input.
 
-OpenAPI is generated by springdoc at `/v3/api-docs` and rendered at `/swagger-ui.html`. The spec declares bearer JWT authentication.
+## Error and identity behavior
+
+Validation errors return HTTP 400. Duplicate resources return HTTP 409 where applicable. A resource not found or owned by another user returns 404, avoiding disclosure of another user's data. Authentication failures return 401; authorization failures return 403.
+
+All candidate-owned reads and writes are scoped to the user identity in the validated JWT. Internal service calls use a separate `X-Service-Token`; internal endpoints are not part of the public gateway contract.
+
+## Gateway behavior
+
+The gateway routes `/api/auth/**`, `/api/users/**`, and `/api/candidate/**` to auth-service; `/api/resumes/**` to resume-service; `/api/jobs/**` to job-service; and recommendation, feedback, saved-job, and application paths to recommendation-service.
+
+Spring Cloud Gateway applies a Redis-backed token bucket to routed requests. Defaults are 20 tokens per second and burst capacity 40. Rejected requests receive HTTP 429. The client-IP resolver uses the TCP peer address and ignores untrusted `X-Forwarded-For` values.
+
+Health/readiness and Prometheus endpoints are exposed on each service's private management port, not through these public API routes. For ports and request examples, see [microservices.md](microservices.md).

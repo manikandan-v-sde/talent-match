@@ -1,5 +1,7 @@
 # Resume processing
 
+Resume-service owns uploaded files and parsed-resume metadata. Recommendation-service obtains parsed candidate data through an authenticated internal API rather than querying resume storage directly.
+
 Uploads accept only `.pdf` and `.docx`. The service rejects files over 5 MB, a MIME type outside PDF and DOCX, and content whose leading bytes do not match that type. PDF extraction uses PDFBox and stops above 20 pages. Encrypted PDFs are rejected. DOCX extraction uses Apache POI, with a zip inflation guard and a paragraph cap. Tika is used to detect type, not to parse the document body.
 
 Stored names are `<uuid>.pdf` or `<uuid>.docx` inside the configured directory. The original filename is kept only as display metadata, after taking the last path segment. Deletes refuse paths that normalize outside that directory.
